@@ -169,8 +169,8 @@ def service():
 def invoke(workspace, env, *args):
     installed = os.environ.get("AITEST_ACCEPTANCE_PYTHON")
     python = [installed, "-I"] if installed else [sys.executable]
-    return subprocess.run([*python, "-m", "aitest_kit.cli", *args],
-                          cwd=workspace, env=env, text=True, capture_output=True, timeout=30)
+    return subprocess.run([*python, "-X", "utf8", "-m", "aitest_kit.cli", *args],
+                          cwd=workspace, env=env, encoding="utf-8", capture_output=True, timeout=30)
 
 
 @pytest.mark.parametrize("case_slots,log_slots,cases,task,scenario", [
@@ -196,30 +196,30 @@ def test_real_fixture_run_and_resume_without_replaying_requests(
     shutil.copytree(tmp_path / "examples/log_assertions/test_workspace", tmp_path / "test_workspace", dirs_exist_ok=True)
     paths = (tmp_path / SUITE).parent
     business = paths / "business.md"
-    first = business.read_text()
+    first = business.read_text(encoding="utf-8")
     business.write_text(first + "".join(
         "\n" + first[first.index("###"):].replace("TC-DEMO-001", f"TC-DEMO-{index:03d}")
         for index in range(2, cases + 1)
-    ))
+    ), encoding="utf-8")
     profile = paths / "profile_log_assertions_suite.md"
-    first = profile.read_text()
+    first = profile.read_text(encoding="utf-8")
     marker = chr(96) * 3
     start = first.index("  TC-DEMO-001:")
     profile.write_text(first[:first.rindex(marker)] + "".join(
         first[start:first.rindex(marker)].replace("TC-DEMO-001", f"TC-DEMO-{index:03d}")
         for index in range(2, cases + 1)
-    ) + marker + "\n")
+    ) + marker + "\n", encoding="utf-8")
     config = "execution:\n  poll_interval_seconds: 0.05\n"
     if task and scenario == "ok":
         config += f"platform:\n  base_url: {url}\n"
         env["AITEST_LOG_BASE_URL"] = "http://unused.invalid"
-    (tmp_path / "aitest_config/log_assertions.yaml").write_text(config)
+    (tmp_path / "aitest_config/log_assertions.yaml").write_text(config, encoding="utf-8")
     if not task and case_slots == 1 and scenario == "ok":
         credentials_file = tmp_path / "isolated-log-credentials.env"
         credentials_file.write_text(
             f"AITEST_LOG_BASE_URL={env.pop('AITEST_LOG_BASE_URL')}\n"
             f"AITEST_LOG_TOKEN={env.pop('AITEST_LOG_TOKEN')}\n"
-        )
+        , encoding="utf-8")
         env["AITEST_ENV_FILE"] = str(credentials_file)
     if mode:
         for option in ("--validate-profile", "--dump-ir", "--explain"):
@@ -243,13 +243,13 @@ def test_real_fixture_run_and_resume_without_replaying_requests(
             + "".join("  - suite_file: ../suites/demo/log_assertions/suite.yaml\n"
                       + "    case_ids: [" + ", ".join(f"TC-DEMO-{index:03d}" for index in group) + "]\n"
                       for group in groups)
-        )
+        , encoding="utf-8")
         selector = ["--task-file", str(task_path)]
     result = invoke(tmp_path, env, "run", *selector,
                     "--case-concurrency", str(case_slots), "--log-concurrency", str(log_slots))
     assert result.returncode == (0 if scenario == "ok" else 1), result.stdout + result.stderr
     final, = tmp_path.glob("test_workspace/reports/**/latest/result.json")
-    report = json.loads(final.read_text())
+    report = json.loads(final.read_text(encoding="utf-8"))
     if mode:
         offline = invoke(tmp_path, env, "report", *selector)
         assert offline.returncode == 0, offline.stdout + offline.stderr
@@ -266,7 +266,7 @@ def test_real_fixture_run_and_resume_without_replaying_requests(
         assert failed["failure"]["phase"] == "log_assertion"
         assert "assert" in failed["failure"]["message"]
         assert [item[0] for item in state["cleanup"]] == [["demo-2"]]
-        assert "cleanup-demo-2" in final.with_name("report.md").read_text()
+        assert "cleanup-demo-2" in final.with_name("report.md").read_text(encoding="utf-8")
     if scenario == "cleanup_403":
         assert len(report["log_validation"]["issues"]) == 2
         assert junit.get("errors") == "2"
@@ -329,7 +329,7 @@ def test_packaged_multiple_requests_and_pages(tmp_path, service, partitioned):
         assert state["calls"] == ["business", "business"]
         assert state["pages"][-2:] == [("demo-1", 2, 1), ("demo-1", 2, 2)]
     final, = tmp_path.glob("test_workspace/reports/**/latest/result.json")
-    case, = json.loads(final.read_text())["cases"]
+    case, = json.loads(final.read_text(encoding="utf-8"))["cases"]
     assert [(item["request_step"], item["reqId"]) for item in case["log_validation"]["requests"]] == [
         ("first", "demo-1"), ("second", "demo-2"),
     ]
@@ -361,7 +361,7 @@ def test_grouped_cli_dispatch_and_case_cleanup(tmp_path, service, perf_timeout):
     result = invoke(tmp_path, env, "run", "--suite-file", suite)
     assert result.returncode == int(perf_timeout), result.stdout + result.stderr
     final, = tmp_path.glob("test_workspace/reports/**/latest/result.json")
-    report = json.loads(final.read_text())
+    report = json.loads(final.read_text(encoding="utf-8"))
     case = next(case for case in report["cases"] if case["tc_id"] == "TC-DEMO-001")
     requests = {req["source_id"]: req for req in case["log_validation"]["requests"]}
     assert set(requests) == {"demo", "demo-perf"}
@@ -369,7 +369,7 @@ def test_grouped_cli_dispatch_and_case_cleanup(tmp_path, service, perf_timeout):
     assert any({("demo", "demo-1"), ("demo-perf", "demo-1")} <= set(batch) for batch in state["readiness"])
     only_perf = next(case for case in report["cases"] if case["tc_id"] == "TC-DEMO-002")
     assert [req["source_id"] for req in only_perf["log_validation"]["requests"]] == ["demo-perf"]
-    markdown = final.with_name("report.md").read_text()
+    markdown = final.with_name("report.md").read_text(encoding="utf-8")
     assert "demo-perf" in markdown and "1 条" in markdown
     from aitest_kit.console.workspace import WorkspaceState
     detail = WorkspaceState(tmp_path).report_detail(final.relative_to(tmp_path).as_posix())

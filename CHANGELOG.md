@@ -2,10 +2,35 @@
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-03
+
 ### Added
 
-- Added deferred log checks with opt-in case and log concurrency, resumable SQLite state, and structured reports. A single request can use multiple log sources with batched readiness checks and versioned evidence snapshots.
-- Added configurable cleanup queue and submission budgets. Passing cases can submit exact cleanup requests with persistent idempotency keys.
+- Validate multiple log sources for one business request, with batched readiness checks and versioned evidence snapshots across partitions.
+- Configure cleanup concurrency, queue deadlines, and retry budgets for exact-ID cleanup requests.
+
+### Fixed
+
+- Enforce snapshot deadlines during parsing and keep blocking work off the polling loop.
+- Allow interrupted runs to finish reporting when only cleanup is pending and the original credentials are unavailable.
+- Preserve blocked child exit codes, unexecuted log sources, partition identifiers, and redaction in reports.
+- Use UTF-8 explicitly in installed-wheel acceptance and its CLI subprocesses on Windows.
+
+## 0.7.0 - 2026-11-19
+
+### Added
+
+- Added deferred log assertions in suite profiles, with per-request binding, paginated log snapshots, and response-derived expectations.
+- Added separate case and log concurrency settings, optional pytest-xdist support, and durable run recovery.
+- Added optional cleanup of log records by exact request ID, with idempotent retries and receipt tracking.
+- Included single-request and multi-request examples, an upgrade regression from 0.6.0, and installed-wheel acceptance across Linux, macOS, and Windows.
+
+### Changed
+
+- CLI, JSON, Markdown, JUnit, and Console reports now include deferred log outcomes and cleanup status.
+- Report publication retains completed legacy suite results and publishes complete snapshots for latest reports.
+
+## 0.6.0 - 2026-10-17
 
 ### Removed
 
