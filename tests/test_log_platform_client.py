@@ -101,6 +101,28 @@ def test_reads_platform_limits_and_does_not_split_forbidden_batches():
     assert calls == ["/v1/ui-settings", "/v1/requests/status"]
 
 
+def test_source_view_is_independent_of_legacy_completion_flag():
+    from aitest_kit.log_assertions.client import source_evidence_view
+
+    sources = [
+        {"source_id": "legacy", "enabled": True, "actions": ["read"]},
+        {"source_id": "perf", "enabled": True, "actions": ["read"], "evidence_view": "partitioned"},
+        {"source_id": "topic", "enabled": True, "actions": ["read"], "completion_supported": False},
+        {"source_id": "unknown", "enabled": True, "actions": ["read"], "evidence_view": "unknown"},
+    ]
+
+    def handle(request):
+        return httpx.Response(200, json={"items": sources})
+
+    async def operation(client, deadline):
+        items = await client.list_sources(deadline=deadline)
+        assert [source_evidence_view(item) for item in items] == [
+            "single_partition", "partitioned", "single_partition", None,
+        ]
+
+    run_http(handle, operation)
+
+
 def test_readiness_capability_requires_a_boolean():
     def handle(request):
         return httpx.Response(200, json={"batch_reqids_max": 3, "page_size_max": 2,
@@ -170,8 +192,11 @@ def test_cross_source_readiness(failure):
     assert calls == ["/v1/ui-settings", "/v1/requests/readiness"]
 
 
-@pytest.mark.parametrize("failure", [None, "order", "duplicate", "missing", "view", "cursor", "budget"])
-def test_partitioned_snapshot(failure):
+@pytest.mark.parametrize(("failure", "include_upper_offset"), [
+    (None, False), (None, True), ("order", True), ("duplicate", True), ("missing", True),
+    ("view", False), ("cursor", False), ("budget", False),
+])
+def test_partitioned_snapshot(failure, include_upper_offset):
     def handle(request):
         assert request.url.params["evidence_view"] == "partitioned"
         cursor = request.url.params.get("cursor")
@@ -186,6 +211,7 @@ def test_partitioned_snapshot(failure):
             last[0]["event_id"] = "a"
         return httpx.Response(200, json={
             "evidence_view": "single_partition" if cursor and failure == "view" else "partitioned",
+            **({"upper_offset": "99" if cursor else None} if include_upper_offset else {}),
             "request": {"source_id": "perf", "reqId": "r", "version": 1, "event_count": 3,
                         "capture_state": "COMPLETE", "availability": "AVAILABLE"},
             "items": ([] if failure == "missing" else last) if cursor else first,

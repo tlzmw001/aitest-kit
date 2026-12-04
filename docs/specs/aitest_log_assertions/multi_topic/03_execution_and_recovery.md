@@ -41,7 +41,7 @@
 
 ## 4. 预检、轮询与快照
 
-预检沿用 `GET /v1/sources` 和 `GET /v1/ui-settings`。取选中用例实际需要的 source_id，逐个检查 enabled、read、可用快照能力以及显式要求的 cleanup 授权。新 `partitioned` 视图即使 `completion_supported=false` 也可用；旧来源无 `evidence_view` 时由原单分区能力判定。无完成契约来源在业务调用前报前置错误。显式只测 perf 时无需有 main 的读取授权。
+预检沿用 `GET /v1/sources` 和 `GET /v1/ui-settings`。取选中用例实际需要的 source_id，逐个检查 enabled、read、可用快照能力以及显式要求的 cleanup 授权。来源未声明视图时沿用单分区读取格式。Kit 根据平台返回的请求状态等待收齐，不读取 `completion_supported`。显式只测 perf 时无需有 main 的读取授权。
 
 | 运行条件 | 调度动作 |
 |---|---|

@@ -30,13 +30,13 @@ platform:
 
 沿用 `log_assertions/client.py:LogPlatformClient` 的 `get_limits` 与 `list_sources`。每个客户端从 `GET /v1/ui-settings` 读取并缓存 `batch_reqids_max`、`page_size_max` 与可选布尔 `readiness_batch_supported`。保留旧 `get_limits()` 返回的两个限制键，另以客户端属性暴露新标志；标志缺省为 false，类型错误报协议错误。上限仍为 `min(200, batch_reqids_max)`、`min(100, page_size_max)`，两个平台上限均须为正整数。
 
-从 `GET /v1/sources` 解析每个已选来源的 `evidence_view`，供正常预检、后台取证和恢复共用。
+从 `GET /v1/sources` 解析每个已选来源的 `evidence_view`，供正常预检、后台取证和恢复共用。Kit 忽略 `completion_supported`，每次请求是否收齐由平台状态接口返回。
 
 | 来源声明 | 预检与快照读取 |
 |---|---|
-| `single_partition`，或旧响应省略视图且 `completion_supported=true` | 选择原单分区视图。 |
-| `partitioned` | 选择跨分区视图。平台对此类来源通常返回 `completion_supported=false`。 |
-| 来源未启用、无可断言视图、未知视图或动作不足 | 报出具体来源及所缺能力，在该单元业务调用前停止。每个实际来源要求 read；声明 on_success 的来源还要求 cleanup。 |
+| `single_partition`，或响应中的视图缺省或为 `null` | 选择原单分区视图。 |
+| `partitioned` | 选择跨分区视图。 |
+| 来源未启用、显式声明未知视图或动作不足 | 报出具体来源及所缺能力，在该单元业务调用前停止。每个实际来源要求 read；声明 on_success 的来源还要求 cleanup。 |
 
 旧平台回退条件是缺少或关闭批查能力，且所需来源仍能通过来源预检。能力与权限按该次 run 的入口、身份和来源解析；恢复时重新发现能力，校验与已登记的快照视图一致（历史单分区记录按旧契约解释）。
 
@@ -62,7 +62,7 @@ platform:
 | 视图 | GET 差异与整份快照的不变量 |
 |---|---|
 | single_partition | 沿用旧 GET 形状。每页 upper_offset 一致，事件属于同一分区，数值 offset 严格递增且不超过上界；末项 offset 与上界相等。空快照按旧契约处理。 |
-| partitioned | 增加 `evidence_view=partitioned`，每页校验返回同名视图。按数值 `(partition, offset)` 在页内和跨页严格递增；跨分区相同 offset 合法。此视图不需要 upper_offset。快照返回 request、items 和 evidence_view。 |
+| partitioned | 增加 `evidence_view=partitioned`，每页校验返回同名视图。按数值 `(partition, offset)` 在页内和跨页严格递增；跨分区相同 offset 合法。此视图忽略响应中的 upper_offset。快照返回 request、items 和 evidence_view。 |
 
 两条路径均检查 event_id 跨页唯一、最后页唯一事件总数等于 event_count、重复/空转游标、数字类型、字节和页数上限。offset 沿用平台十进制字符串编码，按整数比较；不据 offset 间距推断丢失事件。409 VERSION_CONFLICT 或 422 INVALID_CURSOR 使整份在读快照失效，协调器回到查状态。410、403、预算超限、200 坏页不能产生部分断言结果。客户端保留原始业务 JSON 数值、空值和字段大小写。
 

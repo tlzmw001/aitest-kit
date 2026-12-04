@@ -113,6 +113,7 @@ def service():
                     source["evidence_view"] = state.get("advertised_view", "partitioned")
                 sources = [source]
                 if state.get("grouped"):
+                    source.pop("completion_supported")
                     sources.append({**source, "source_id": "demo-perf"})
                 self.reply({"items": sources})
             elif path == "/v1/ui-settings":
@@ -151,6 +152,8 @@ def service():
                     ]})
                     return
                 view = {"evidence_view": "partitioned"} if partitioned else {"upper_offset": "1"}
+                if partitioned and state.get("grouped"):
+                    view["upper_offset"] = None
                 self.reply({"request": self.request_meta(request, source), **view, "next_cursor": None,
                             "items": [{"event_id": request, "offset": "1", "partition": 0, "eventType": "SCENE_HIT",
                                        "data": {"score": .7 if state.get("bad_log") == request else .8, "message": "命中"}}]})

@@ -26,7 +26,9 @@ PARTITIONED = "partitioned"
 def source_evidence_view(source):
     if source is None:
         return None
-    view = source.get("evidence_view", SINGLE_PARTITION if source["completion_supported"] else None)
+    view = source.get("evidence_view")
+    if view is None:
+        return SINGLE_PARTITION
     return view if view in (SINGLE_PARTITION, PARTITIONED) else None
 
 
@@ -212,7 +214,6 @@ class LogPlatformClient:
         for item in items:
             _require(isinstance(item, dict) and _text(item.get("source_id")))
             _require(item["source_id"] not in seen and type(item.get("enabled")) is bool
-                     and type(item.get("completion_supported")) is bool
                      and isinstance(item.get("actions"), list) and all(_text(a) for a in item["actions"]))
             seen.add(item["source_id"])
         return items
@@ -280,15 +281,16 @@ class LogPlatformClient:
             _require(request["capture_state"] == "COMPLETE" and request["availability"] == "AVAILABLE"
                      and request["version"] == expected_version)
             if partitioned:
-                _require(data.get("evidence_view") == PARTITIONED and "upper_offset" not in data)
+                _require(data.get("evidence_view") == PARTITIONED)
             else:
                 _require(data.get("evidence_view", SINGLE_PARTITION) == SINGLE_PARTITION and "upper_offset" in data)
+            page_upper_offset = None if partitioned else data["upper_offset"]
             if page == 0:
-                upper_offset, event_count = data.get("upper_offset"), request["event_count"]
+                upper_offset, event_count = page_upper_offset, request["event_count"]
                 if event_count > self.snapshot_max_events:
                     raise LogPlatformError("EVIDENCE_LIMIT")
                 upper_number = None if upper_offset is None else _offset(upper_offset)
-            _require(data.get("upper_offset") == upper_offset and request["event_count"] == event_count)
+            _require(page_upper_offset == upper_offset and request["event_count"] == event_count)
             items, cursor = data.get("items"), data.get("next_cursor")
             _require(isinstance(items, list) and "next_cursor" in data)
             if len(events) + len(items) > self.snapshot_max_events:
