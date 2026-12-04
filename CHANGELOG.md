@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.7.2 - 2026-12-04
+
+### Fixed
+
+- Let the log platform determine request readiness without requiring the legacy `completion_supported` field on sources.
+- Ignore `upper_offset` on partitioned snapshots while preserving single-partition bounds and snapshot integrity checks.
+
 ## 0.7.1 - 2026-12-03
 
 ### Added
